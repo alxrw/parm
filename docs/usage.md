@@ -140,7 +140,7 @@ parm config reset --all
 
 To retrieve certain information about a package, use the `info` command.
 ```sh
-parm info yhouhdz/parm
+parm info alxrw/parm
 ```
 
 Here is a sample output of what it may look like:
