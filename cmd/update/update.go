@@ -24,6 +24,7 @@ func NewUpdateCmd(f *cmdutil.Factory) *cobra.Command {
 	type argsKey struct{}
 	var strict bool
 	var aKey argsKey
+	var release string
 
 	// updateCmd represents the update command
 	var updateCmd = &cobra.Command{
@@ -88,7 +89,12 @@ func NewUpdateCmd(f *cmdutil.Factory) *cobra.Command {
 			inst := installer.New(client)
 			up := updater.New(client, inst)
 			flags := updater.UpdateFlags{
-				Strict: strict,
+				Strict:  strict,
+				Release: release,
+			}
+
+			if release != "" && len(args) > 1 {
+				return fmt.Errorf("cannot update multiple packages with release flag \n%w", err)
 			}
 
 			for _, pkg := range args {
@@ -151,6 +157,9 @@ func NewUpdateCmd(f *cmdutil.Factory) *cobra.Command {
 	}
 
 	updateCmd.Flags().BoolVarP(&strict, "strict", "s", false, "Only available on pre-release channels. Will only install pre-release versions and not stable releases, even if there exists a stable version more up-to-date than a pre-release.")
+	updateCmd.Flags().StringVarP(&release, "release", "r", "", "Update binary from this release tag.")
+
+	updateCmd.MarkFlagsMutuallyExclusive("strict", "release")
 
 	return updateCmd
 }

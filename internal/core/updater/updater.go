@@ -23,7 +23,8 @@ type UpdateResult struct {
 }
 
 type UpdateFlags struct {
-	Strict bool
+	Strict  bool
+	Release string
 }
 
 func New(cli *github.RepositoriesService, rel *installer.Installer) *Updater {
@@ -42,30 +43,47 @@ func (up *Updater) Update(ctx context.Context, owner, repo string, installPath s
 		return nil, fmt.Errorf("cannot fetch manifest for %s/%s", owner, repo)
 	}
 
-	switch man.InstallType {
-	case manifest.Release:
-		rel, _, err = up.client.GetLatestRelease(ctx, owner, repo)
+	if flags.Release != "" {
+		rel, err = gh.ResolveReleaseByTag(ctx, up.client, owner, repo, &flags.Release)
 		if err != nil {
 			return nil, err
 		}
-	case manifest.PreRelease:
-		rel, err = gh.GetLatestPreRelease(ctx, up.client, owner, repo)
-		if err != nil {
-			return nil, err
+		newVer, _ := semver.NewVersion(rel.GetTagName())
+		currVer, _ := semver.NewVersion(man.Version)
+
+		if newVer.Equal(currVer) {
+			return nil, fmt.Errorf("version %s up to date with %s", newVer.String(), currVer.String())
 		}
-		// TODO: DRY @installer.go
-		if !flags.Strict {
-			// expensive!
-			relStable, _, err := up.client.GetLatestRelease(ctx, owner, repo)
+
+		if !newVer.GreaterThan(currVer) {
+			return nil, fmt.Errorf("cannot update; version %s is older than current version %s", newVer.String(), currVer.String())
+		}
+	} else {
+		switch man.InstallType {
+		case manifest.Release:
+			rel, _, err = up.client.GetLatestRelease(ctx, owner, repo)
 			if err != nil {
 				return nil, err
 			}
+		case manifest.PreRelease:
+			rel, err = gh.GetLatestPreRelease(ctx, up.client, owner, repo)
+			if err != nil {
+				return nil, err
+			}
+			// TODO: DRY @installer.go
+			if !flags.Strict {
+				// expensive!
+				relStable, _, err := up.client.GetLatestRelease(ctx, owner, repo)
+				if err != nil {
+					return nil, err
+				}
 
-			// TODO: abstract elsewhere cuz it's similar to updater.NeedsUpdate?
-			currVer, _ := semver.NewVersion(rel.GetTagName())
-			stableVer, _ := semver.NewVersion(relStable.GetTagName())
-			if stableVer.GreaterThan(currVer) {
-				rel = relStable
+				// TODO: abstract elsewhere cuz it's similar to updater.NeedsUpdate?
+				currVer, _ := semver.NewVersion(rel.GetTagName())
+				stableVer, _ := semver.NewVersion(relStable.GetTagName())
+				if stableVer.GreaterThan(currVer) {
+					rel = relStable
+				}
 			}
 		}
 	}
